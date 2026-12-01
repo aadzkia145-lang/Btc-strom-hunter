@@ -1,8 +1,12 @@
 # BTC STORM HUNTER
 
+[![make.fun · btc-race-4h-20261201-1000](https://make.fun/badge/btc-race-4h-20261201-1000.svg)](https://make.fun/bounty/btc-race-4h-20261201-1000?utm_source=github&utm_medium=readme&utm_campaign=btc-race-4h-20261201-1000)
+[![rank](https://make.fun/badge/btc-race-4h-20261201-1000/aadzkia145-lang/Btc-strom-hunter/rank.svg)](https://make.fun/bounty/btc-race-4h-20261201-1000/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=btc-race-4h-20261201-1000)
+[![reward](https://make.fun/badge/btc-race-4h-20261201-1000/aadzkia145-lang/Btc-strom-hunter/reward.svg)](https://make.fun/bounty/btc-race-4h-20261201-1000?utm_source=github&utm_medium=readme&utm_campaign=btc-race-4h-20261201-1000)
+
 Autonomous Bitcoin trading bot for the make.fun BTC 4-hour race
 (`btc-race-4h-20261201-1000`). Long-only, deterministic, no leverage,
-no martingale.
+no martingale. Built for the [make.fun bounty](https://make.fun/bounty/btc-race-4h-20261201-1000).
 
 ## Strategy: Core + Satellite
 
