@@ -13,10 +13,10 @@ is no trailing stop and no time stop. The only exit is a wide
 catastrophic stop 300 bps below the entry, plus the end-of-window
 flatten. This is deliberate and evidence-based: on 1-minute bars the
 noise (50–150 bps pullbacks inside a trend leg) is bigger than any
-workable trailing stop, so trailing stops shake the bot out and make it
-re-buy higher. Tested across four BTC dev windows; the core wins on the
-two rising windows and the combined bot is strongly profitable on this
-competition's dev window.
+workable trailing stop, so trailing stops were tested and rejected — they
+shake the bot out and make it re-buy higher. Tested across four BTC dev
+windows; the core wins on the two rising windows and the combined bot is
+strongly profitable on this competition's dev window.
 
 **Satellite — dip-buy ladder for pace.** Small $100 steps: buy when the
 close dips 12 bps below MA15 while still above SMA240, sell when the
@@ -27,16 +27,17 @@ near-breakeven cost.
 Bar volume is null in this protocol, so the brief's "volume
 confirmation" is replaced by price structure (range and close position).
 
-## Dev-window result (official kit, local simulation)
+## Dev-window result (official kit, grade-local)
 
 | Window | Net PnL | Trades | Max DD |
 | --- | --- | --- | --- |
-| 20261201-4h (this race) | **+$16.60** | 36 | 231 bps |
+| 20261201-4h (this race) | **+$16.60** | 36 | ~2.3% |
 | 20261129-4h | +$8.45 | — | — |
 | 20261130-24h | −$4.09 | — | — |
 | 20261201-24h | −$10.83 | — | — |
 
 Dev gate (net PnL > $0 on this race's window): **passed with margin**.
+The bot is deterministic: two runs produce byte-identical action logs.
 
 ## Files
 

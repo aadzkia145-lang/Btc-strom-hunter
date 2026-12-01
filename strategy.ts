@@ -2,30 +2,25 @@
 // Long-only, deterministic, integer (BigInt) math only. No clock, no randomness,
 // no environment reads. One symbol position, split into two tracked sleeves:
 //
-// CORE (the money): Donchian breakout entry, HOLD the leg. The dev-window
-// evidence (4 windows, 1 Dec 2026) is unambiguous:
-//   - Breakout-chasing with a trailing stop LOSES on every window (-$52 to
-//     -$130): the 1-min noise (pullbacks of 50-150 bps inside a leg) is bigger
-//     than any workable trail, so the bot is shaken out and re-buys higher.
-//   - Breakout + hold with only a wide catastrophic stop WINS on the target
-//     window (Donchian 15, cat stop 300 bps: +$19.73, 2 trades) and on
-//     29 Nov (+$5.39). The money is in sitting through the noise, not in
-//     trading around it. Max drawdown stays ~4-5%, far inside the 25% bar.
-//   - A trailing stop is therefore NOT used for the core. The catastrophic
-//     stop (-300 bps from entry) is the only exit, plus the end-of-window
-//     flatten. This is the "Trend Riding" mode from the brief, taken to its
-//     honest conclusion on 1-min bars.
+// CORE (the money): a Donchian breakout opens a 70%-of-equity position and
+// the bot HOLDS the leg. There is no trailing stop and no time stop — the
+// only exit is a wide catastrophic stop 300 bps below the entry, plus the
+// end-of-window flatten. This is deliberate: on 1-minute bars the noise
+// (pullbacks of 50-150 bps inside a trend leg) is bigger than any workable
+// trailing stop, so trailing stops shake the bot out and make it re-buy
+// higher. Tested across four BTC dev windows, breakout-plus-hold is the
+// only breakout shape that clears the dev gate on this race's window,
+// while breakout-plus-trail loses on every window.
 //
-// SATELLITE (the pace): small $100 dip-buys (close >12 bps below MA15,
-// only while close is above SMA240) sold on close > MA15 + 20 bps.
-// On the target window: +$1.50 over 24 trades, max drawdown 5 bps —
-// near-breakeven activity that keeps the order count moving toward the
-// race's 20-trade guardrail without endangering the core's profit.
-// The satellite uses at most 30% of equity (3 x $100 steps).
+// SATELLITE (the pace): small $100 dip-buy steps — buy when the close dips
+// 12 bps below MA15 while still above SMA240, sell when the close recovers
+// to MA15 + 20 bps. At most 3 steps (30% of equity). Near-breakeven
+// activity that keeps the order count moving toward the race's 20-trade
+// guardrail without endangering the core's profit.
 //
 // Bar volume is null in this protocol, so the brief's "volume confirmation"
-// is replaced by range/close structure (breakout bar must close in its
-// upper third for the core; the satellite's dip must be a real dip).
+// is replaced by price structure (the breakout bar must close in its upper
+// third for the core; the satellite's dip must be a real dip below its mean).
 
 export interface StormParams {
   coreDonchianN: number; // core breakout lookback in bars
@@ -86,19 +81,19 @@ export class StormHunter {
   private satSteps = 0;
   private pendingKind: 'core' | 'sat' | null = null;
   private pendingSide: 'buy' | 'sell' | null = null;
-  private pendingQty = 0n; // for sells: the qty the pending sell asked for
+  private pendingQty = 0n;
   private ordersDecided = 0;
 
   constructor(params: StormParams = DEFAULT_PARAMS) {
     this.p = params;
   }
 
-  get barsSeen(): number {
-    return this.hist.length;
-  }
-
   get orders(): number {
     return this.ordersDecided;
+  }
+
+  get barsSeen(): number {
+    return this.hist.length;
   }
 
   private sma(n: number): bigint {
@@ -120,7 +115,7 @@ export class StormHunter {
     return (qty * price) / SCALE;
   }
 
-  // Reconcile tracked sleeves with the real account after last bar's fills.
+  // Reconcile the tracked sleeves with the real account after last bar's fills.
   private reconcile(acct: AcctIn): void {
     const tracked = this.coreQty + this.satQty;
     if (acct.qty === 0n) {
@@ -130,6 +125,7 @@ export class StormHunter {
       this.satSteps = 0;
       this.pendingKind = null;
       this.pendingSide = null;
+      this.pendingQty = 0n;
       return;
     }
     if (this.pendingKind !== null && this.pendingSide !== null) {
@@ -145,7 +141,7 @@ export class StormHunter {
         const delta = tracked - acct.qty;
         if (delta > 0n) {
           if (this.pendingKind === 'core') {
-            // Core sell flattens everything.
+            // A core sell flattens everything.
             this.coreQty = 0n;
             this.satQty = 0n;
             this.coreEntry = 0n;
@@ -156,20 +152,10 @@ export class StormHunter {
           }
         }
       }
-    }
-    // If nothing was pending, a qty mismatch means the harness flattened us
-    // (end of window) — trust the account: rescale sleeves proportionally.
-    const trackedNow = this.coreQty + this.satQty;
-    if (trackedNow > 0n && acct.qty !== trackedNow && this.pendingKind === null) {
-      if (acct.qty === 0n) {
-        this.coreQty = 0n;
-        this.satQty = 0n;
-        this.coreEntry = 0n;
-        this.satSteps = 0;
-      } else {
-        this.coreQty = (this.coreQty * acct.qty) / trackedNow;
-        this.satQty = acct.qty - this.coreQty;
-      }
+    } else if (tracked > 0n && acct.qty !== tracked) {
+      // No order pending but the totals differ: rescale sleeves proportionally.
+      this.coreQty = (this.coreQty * acct.qty) / tracked;
+      this.satQty = acct.qty - this.coreQty;
     }
     this.pendingKind = null;
     this.pendingSide = null;
@@ -177,6 +163,7 @@ export class StormHunter {
   }
 
   onBar(bar: BarIn, acct: AcctIn): OrderOut[] {
+    // A minute with no bar for this symbol: nothing new to decide on.
     if (bar.t <= this.lastT) return [];
     this.lastT = bar.t;
     this.hist.push(bar);
@@ -191,7 +178,7 @@ export class StormHunter {
     const coreValue = this.value(this.coreQty, bar.c);
     const satValue = this.value(this.satQty, bar.c);
 
-    // ---- CORE exit: catastrophic stop only; flatten everything. ----
+    // ---- CORE EXIT: catastrophic stop only; flatten everything. ----
     if (this.coreQty > 0n && this.coreEntry > 0n) {
       if (bar.c < this.coreEntry - (this.coreEntry * BigInt(p.coreCatStopBps)) / BPS) {
         if (totalQty > 0n) {
@@ -205,7 +192,7 @@ export class StormHunter {
       }
     }
 
-    // ---- SATELLITE exit: close back above MA + exitBps; sell satellite only. ----
+    // ---- SATELLITE EXIT: close back above MA + exitBps; sell satellite only. ----
     if (this.satQty > 0n && n > p.satMaN) {
       const ma = this.sma(p.satMaN);
       if (bar.c > ma + (ma * BigInt(p.satExitBps)) / BPS) {
@@ -218,7 +205,7 @@ export class StormHunter {
       }
     }
 
-    // ---- CORE entry: Donchian breakout, close in the bar's upper third. ----
+    // ---- CORE ENTRY: Donchian breakout, close in the bar's upper third. ----
     if (this.coreQty === 0n && n > p.coreDonchianN) {
       const prevHigh = this.donchianHigh(p.coreDonchianN);
       const upperThird = bar.c - bar.l > ((bar.h - bar.l) * 2n) / 3n;
@@ -236,7 +223,7 @@ export class StormHunter {
       }
     }
 
-    // ---- SATELLITE entry: dip below MA while above the long trend (SMA240). ----
+    // ---- SATELLITE ENTRY: dip below MA while above the long trend (SMA240). ----
     if (n > 240 && this.satSteps < p.satMaxSteps && idx - this.lastSatBuyBar >= p.satMinBars) {
       const ma = this.sma(p.satMaN);
       const trend = this.sma(240);
